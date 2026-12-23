@@ -63,9 +63,15 @@ public final class SystemSpeech: SpeechEngine {
     let synth = AVSpeechSynthesizer()
     let voice: AVSpeechSynthesisVoice?
     let rate: Float
+    let pitch: Float
+    /// A short breath before each line, so replies sound unhurried.
+    let pause: TimeInterval
 
     public init(voice: String? = nil, rate: Double = 0.5) {
-        self.voice = voice.flatMap { AVSpeechSynthesisVoice(identifier: $0) }
+        let papa = voice == Papa.id
+        self.voice = papa ? Papa.base(AVSpeechSynthesisVoice.speechVoices()) : voice.flatMap { AVSpeechSynthesisVoice(identifier: $0) }
+        pitch = papa ? Papa.pitch : 1
+        pause = papa ? Papa.pause : 0
         // AVSpeechUtterance's own scale: 0...1, default 0.5.
         let lo = Double(AVSpeechUtteranceMinimumSpeechRate), hi = Double(AVSpeechUtteranceMaximumSpeechRate)
         self.rate = Float(lo + (hi - lo) * min(1, max(0, rate)))
@@ -78,6 +84,8 @@ public final class SystemSpeech: SpeechEngine {
         let u = AVSpeechUtterance(string: t)
         u.voice = voice
         u.rate = rate
+        u.pitchMultiplier = pitch
+        u.preUtteranceDelay = pause
         return u
     }
 
@@ -90,9 +98,28 @@ public final class SystemSpeech: SpeechEngine {
 
     /// Installed voices for the Settings picker: (identifier, "Name (language)").
     public static var voices: [(id: String, name: String)] {
-        AVSpeechSynthesisVoice.speechVoices()
+        [(Papa.id, "Papa (Jarvis)")] + AVSpeechSynthesisVoice.speechVoices()
             .sorted { ($0.language, $0.name) < ($1.language, $1.name) }
             .map { ($0.identifier, "\($0.name) (\($0.language))") }
+    }
+}
+
+/// "Papa": Jarvis's own voice, a calm British butler. Not a recording or a
+/// copy of anyone: the best British male voice this Mac has, a little lower
+/// and unhurried. It gets better by itself when a higher quality one is
+/// downloaded in System Settings.
+public enum Papa {
+    public static let id = "jarvis.papa"
+    static let pitch: Float = 0.9
+    static let pause: TimeInterval = 0.08
+
+    /// Eloquence voices sound like an old screen reader: only a last resort.
+    static func base(_ all: [AVSpeechSynthesisVoice]) -> AVSpeechSynthesisVoice? {
+        func score(_ v: AVSpeechSynthesisVoice) -> Int {
+            v.quality.rawValue * 10 + (v.name.hasPrefix("Daniel") ? 1 : 0) - (v.identifier.contains("eloquence") ? 100 : 0)
+        }
+        return all.filter { $0.language == "en-GB" && $0.gender == .male }.max { score($0) < score($1) }
+            ?? AVSpeechSynthesisVoice(language: "en-GB")
     }
 }
 

@@ -21,8 +21,8 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.12"
-      - name: Wake word tests
-        run: app/scripts/test.sh --filter WakeWordTests
+      - name: Wake word and voice tests
+        run: app/scripts/test.sh --filter "WakeWordTests|PapaVoiceTests"
       - name: Build the app with its brain inside
         run: scripts/build_dmg.sh
       - name: The app starts its own brain
