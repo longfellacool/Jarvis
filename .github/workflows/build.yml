@@ -1,0 +1,46 @@
+# Every push to main: test the wake word, build Jarvis for Apple silicon Macs,
+# prove the app starts its own brain, and publish Jarvis.dmg as a release.
+name: Build Jarvis
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: build
+  cancel-in-progress: true
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Wake word tests
+        run: app/scripts/test.sh --filter WakeWordTests
+      - name: Build the app with its brain inside
+        run: scripts/build_dmg.sh
+      - name: The app starts its own brain
+        run: scripts/check_dmg.sh
+      - name: Jarvis.dmg
+        run: |
+          mkdir -p out/root
+          ditto build/dmg/stage/Freefall.app out/root/Jarvis.app
+          codesign --verify --strict out/root/Jarvis.app
+          ln -s /Applications out/root/Applications
+          hdiutil create -quiet -volname Jarvis -srcfolder out/root -fs APFS -format ULMO out/Jarvis.dmg
+          (cd out && shasum -a 256 Jarvis.dmg > SHA256SUMS)
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "build-$GITHUB_RUN_NUMBER" out/Jarvis.dmg out/SHA256SUMS --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "Jarvis build $GITHUB_RUN_NUMBER" --notes "Open Jarvis.dmg and drag Jarvis to Applications."
+      - name: Full Swift tests (information only)
+        continue-on-error: true
+        run: app/scripts/test.sh

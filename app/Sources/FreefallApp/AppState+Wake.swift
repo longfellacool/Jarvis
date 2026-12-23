@@ -1,0 +1,77 @@
+import AppKit
+import FreefallClient
+import FreefallCore
+
+/// "Hey Jarvis": the always-on listener and what it starts. The sound is
+/// recognized on this Mac; only the request after the phrase is sent, as text,
+/// the same way a typed request is.
+extension AppState {
+    /// Listens only when it is on, setup is finished, and nothing else holds
+    /// the microphone (push to talk, Live).
+    var wakeShouldRun: Bool { wakeWordOn && onboarded && disclosureAccepted && !listening && !live && !quietSessions }
+
+    /// On launch. Keeps the listener in step with the settings and the other
+    /// microphone uses: checked twice a second, cheap when nothing changed.
+    func startWakeWord() {
+        wake.onEvent = { [weak self] in self?.wakeEvent($0) }
+        wake.onProblem = { [weak self] p in
+            self?.wakeProblem = p?.words
+            // Not permanent (a busy or unplugged microphone): try again later.
+            self?.wakeRetry = p == nil ? nil : Date().addingTimeInterval(p == .audio ? 5 : 60)
+        }
+        wakeTimer?.invalidate()
+        let t = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in self?.syncWakeWord() }
+        RunLoop.main.add(t, forMode: .common)
+        wakeTimer = t
+        // After sleep the microphone engine can be dead without an error.
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil,
+                                                          queue: .main) { [weak self] _ in self?.wake.stop() }
+    }
+
+    func syncWakeWord() {
+        let key = "\(voiceLanguage)|\(companion.microphoneUID ?? "")"
+        if wake.running, !wakeShouldRun || key != wakeKey { wake.stop() }
+        guard wakeShouldRun, !wake.running, !wakeAsking else { return }
+        if key == wakeKey, let at = wakeRetry, Date() < at { return }
+        wakeKey = key
+        wakeRetry = nil
+        wakeAsking = true
+        Task { @MainActor [weak self] in
+            let problem = await WakeListener.authorize()
+            guard let self else { return }
+            self.wakeAsking = false
+            if let problem {
+                self.wake.onProblem?(problem)
+            } else if self.wakeShouldRun {
+                self.wake.start(locale: SpeechFallback.locale(voiceLanguage: self.voiceLanguage), deviceID: self.chosenMicrophone)
+            }
+        }
+    }
+
+    func setWakeWord(_ on: Bool) {
+        wakeWordOn = on
+        wakeRetry = nil
+        if !on { wakeProblem = nil }
+        syncWakeWord()
+    }
+
+    private func wakeEvent(_ e: WakeSession.Event) {
+        // A pending confirmation is answered by hand only: showing Listening
+        // over it would answer it no.
+        let free = overlay.model.state == .idle || overlay.model.state == .listening
+        switch e {
+        case .woke:
+            session?.stopSpeaking()
+            NSSound(named: "Tink")?.play()
+            if free { overlay.model.set(state: .listening) }
+        case .request(let text):
+            if overlay.model.state == .listening { overlay.model.set(state: .thinking) }
+            NSSound(named: "Pop")?.play()
+            ask(text)
+        case .stop:
+            stop()
+        case .gaveUp:
+            if overlay.model.state == .listening { overlay.model.set(state: .idle) }
+        }
+    }
+}
