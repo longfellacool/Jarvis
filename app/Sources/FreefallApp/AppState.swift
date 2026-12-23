@@ -1051,9 +1051,15 @@ final class AppState: ObservableObject {
     func ask(_ text: String, replay: Bool = false) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
+        if !replay, openDirectly(t) {
+            draft = ""
+            return
+        }
         // Name a missing permission now, instead of sending a request no frame can follow.
         if let problem = checkReadiness(for: .typed) {
+            JarvisLog.add("blocked: \(problem.id)")
             notify(CompanionNotice(short: problem.short, full: problem.full), state: .error)
+            speakLine("I can open apps and websites, but for that one I need a permission. \(problem.short), in System Settings.")
             return  // the draft stays, so the request can be sent again once it is fixed
         }
         if let session, status == .connected, disclosureAccepted {

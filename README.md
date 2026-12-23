@@ -17,3 +17,5 @@ Coded by Chris Esquivel. Built on [Freefall](https://github.com/walidboulanouar/
 
 ## Privacy
 Your Mac does the listening for "Hey Jarvis" itself; that sound is not saved or sent. While Jarvis is connected, your screen, the text of the app in use and the words of your request go to the AI company you picked. It asks before sending, deleting, paying or entering a password.
+
+Jarvis keeps a small text log of what it heard and opened, on your Mac only: `~/Library/Logs/Freefall/jarvis.log` (the last 300 lines).

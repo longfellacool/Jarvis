@@ -16,6 +16,7 @@ extension AppState {
         wake.onEvent = { [weak self] in self?.wakeEvent($0) }
         wake.onProblem = { [weak self] p in
             self?.wakeProblem = p?.words
+            JarvisLog.add(p.map { "listening problem: \($0.words)" } ?? "listening")
             // Not permanent (a busy or unplugged microphone): try again later.
             self?.wakeRetry = p == nil ? nil : Date().addingTimeInterval(p == .audio ? 5 : 60)
         }
@@ -55,6 +56,35 @@ extension AppState {
         syncWakeWord()
     }
 
+    /// Said in the chosen voice, when Speak replies is on.
+    func speakLine(_ text: String) {
+        if voiceOn, !quietSessions { playTestReply(text) }
+    }
+
+    /// Opens an app, a folder or a website itself: no brain, no AI and no
+    /// permission needed. False: not that kind of request, or nothing here
+    /// has that name.
+    func openDirectly(_ text: String) -> Bool {
+        guard !quietSessions, forcedMode == nil, sharedApp == nil || captureMode != .app,
+              mode == .background || mode == .drive,
+              let name = EverydayOpen.target(text), let target = DirectOpen.resolve(name) else { return false }
+        let label = DirectOpen.label(target)
+        overlay.model.set(state: .thinking)
+        DirectOpen.open(target) { [weak self] problem in
+            guard let self else { return }
+            JarvisLog.add("open \(label): \(problem ?? "ok")")
+            if let problem {
+                self.notify(CompanionNotice(short: "Could not open \(label)", full: "Could not open \(label): \(problem)"), state: .error)
+                self.speakLine("I could not open \(label).")
+            } else {
+                self.overlay.model.set(state: .idle)
+                self.overlay.model.say("Opening \(label)")
+                self.speakLine("Opening \(label).")
+            }
+        }
+        return true
+    }
+
     private func wakeEvent(_ e: WakeSession.Event) {
         // A pending confirmation is answered by hand only: showing Listening
         // over it would answer it no.
@@ -62,9 +92,13 @@ extension AppState {
         switch e {
         case .woke:
             session?.stopSpeaking()
+            testVoice?.stop()
+            JarvisLog.add("woke")
             NSSound(named: "Tink")?.play()
             if free { overlay.model.set(state: .listening) }
         case .request(let text):
+            JarvisLog.add("heard: \(text) [mode \(mode.rawValue)]")
+            overlay.model.transcript(text)
             if overlay.model.state == .listening { overlay.model.set(state: .thinking) }
             NSSound(named: "Pop")?.play()
             ask(text)

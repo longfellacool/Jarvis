@@ -22,7 +22,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Wake word and voice tests
-        run: app/scripts/test.sh --filter "WakeWordTests|PapaVoiceTests"
+        run: app/scripts/test.sh --filter "WakeWordTests|PapaVoiceTests|EverydayOpenTests"
       - name: Build the app with its brain inside
         run: scripts/build_dmg.sh
       - name: The app starts its own brain
