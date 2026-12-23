@@ -982,6 +982,8 @@ public final class ClientSession {
                 if e.code == "insert" || e.code == "bad_event" { insertPending = false }  // that Insert will not come down
                 // A plain line that fits; the app puts the whole reason in the answer card.
                 overlay?.model.showError(CompanionNotice.error(code: e.code, message: e.message).short)
+                // A voice user may not be looking: this one is said out loud too.
+                if e.message.contains("out of credits"), live == nil, !stopped { speaker?.speak(e.message) }
                 events.error(e)
             }
         default:

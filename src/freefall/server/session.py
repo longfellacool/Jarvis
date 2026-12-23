@@ -3,6 +3,7 @@
 import asyncio
 import json
 import math
+import re
 import struct
 import sys
 import time
@@ -204,6 +205,10 @@ def timed_out(text: str) -> bool:
     return "Timeout" in text or "timed out" in text or "time limit" in text
 
 
+# A provider refusing because the account has no money left, not a rate limit.
+NO_CREDITS = re.compile(r"credit_balance|insufficient_quota|no credits remaining|credit balance is too low", re.I)
+
+
 def failure_message(result) -> str:
     """What the user sees when a planned task ends without `done`: the
     status in plain words, plus the error when there is one (keys scrubbed,
@@ -212,7 +217,13 @@ def failure_message(result) -> str:
     reason = " ".join(redact(result.error or "").split())
     if result.status == "error":
         model = getattr(result, "failed_model", "")
-        if model:
+        if model and NO_CREDITS.search(reason):
+            company = {"openai": "OpenAI", "anthropic": "Anthropic", "gemini": "Google"}.get(model.split(":")[0], model)
+            text = (
+                f"Your {company} account is out of credits, so I can't think right now. Add credits there, or pick "
+                "another AI in Settings > Models. I can still open apps and websites."
+            )
+        elif model:
             text = f"Model call failed ({model})" + (f": {reason}" if reason else "")
         else:
             text = "Task failed" + (f": {reason}" if reason else "")

@@ -805,8 +805,10 @@ public final class Executor {
             return ExecOutcome(ok: true, via: "dry-run", postedAt: clock.now(), observed: ["open": kind])
         }
         let t = clock.now()
-        if let err = performOpen(target, mode == .drive) { return fail(err) }
-        // Background opens without bringing the app forward, so nothing says
+        if let err = performOpen(target, true) { return fail(err) }
+        // Jarvis always brings what it opens to the front: asked for by voice,
+        // a window behind the others looks like nothing happened.
+        // Upstream Background opened without bringing the app forward, so nothing said
         // where the next keys go: a `press cmd+l` straight after `open
         // "Safari"` came back as no_target_app, or went to the app used before.
         // The app just opened is now the one that receives pointless commands

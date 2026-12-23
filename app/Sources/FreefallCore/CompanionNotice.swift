@@ -65,7 +65,7 @@ public struct CompanionNotice: Equatable, Sendable {
         case "capture_start":
             short = "Screen capture stopped"
         default:
-            short = modelProblem(lower)?.short ?? "That did not work"
+            short = lower.contains("out of credits") ? "Out of AI credits" : modelProblem(lower)?.short ?? "That did not work"
         }
         return CompanionNotice(short: short, full: withNextStep(msg.isEmpty ? short : msg, code: code))
     }
