@@ -40,12 +40,12 @@ private func readinessState(_ p: InputReadiness.Permissions, mic: CountingMic = 
 
 @MainActor @Test func typedRequestWithoutScreenRecordingIsNotSentAndSaysWhatToTurnOn() {
     let (s, recorded) = readinessState(.init(screenRecording: false, accessibility: true, microphone: .allowed))
-    s.draft = "open the Downloads folder"
-    s.ask("open the Downloads folder")
+    s.draft = "tidy the Downloads folder"
+    s.ask("tidy the Downloads folder")
     #expect(s.pendingText.isEmpty)
     #expect(s.answerIsProblem)
     #expect(s.answer?.contains("Screen Recording is off for Jarvis") == true)
-    #expect(s.draft == "open the Downloads folder", "the request can be sent again once it is fixed")
+    #expect(s.draft == "tidy the Downloads folder", "the request can be sent again once it is fixed")
     let status = recorded().last
     #expect(status?.problems == ["screen-recording", "model-key"])
     #expect(status?.provider == "OpenAI")
