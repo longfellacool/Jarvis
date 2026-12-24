@@ -62,18 +62,28 @@ extension AppState {
         if voiceOn, !quietSessions { playTestReply(text) }
     }
 
+    var recentSite: String? {
+        guard let (name, at) = lastSite, Date().timeIntervalSince(at) < 300 else { return nil }
+        return name
+    }
+
     /// Opens an app, a folder or a website itself: no brain, no AI and no
     /// permission needed. False: not that kind of request, or nothing here
     /// has that name.
     func openDirectly(_ text: String) -> Bool {
         guard !quietSessions, forcedMode == nil, sharedApp == nil || captureMode != .app,
               mode == .background || mode == .drive,
-              let name = EverydayOpen.target(text), let target = DirectOpen.resolve(name) else { return false }
+              let name = EverydayOpen.target(text, lastSite: recentSite), let target = DirectOpen.resolve(name) else { return false }
         let label = DirectOpen.label(target)
         overlay.model.set(state: .thinking)
         DirectOpen.open(target) { [weak self] problem in
             guard let self else { return }
             JarvisLog.add("open \(label): \(problem ?? "ok")")
+            if problem == nil {
+                // "Go to walmart.com", then "search for dog food": search there.
+                // Opening an app in between does not end that; five minutes does.
+                if case .link(let url, _) = target { self.lastSite = (url.host.flatMap(EverydayOpen.searchable), Date()) }
+            }
             if let problem {
                 self.notify(CompanionNotice(short: "Could not open \(label)", full: "Could not open \(label): \(problem)"), state: .error)
                 self.speakLine("I could not open \(label).")

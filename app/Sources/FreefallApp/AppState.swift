@@ -262,6 +262,9 @@ final class AppState: ObservableObject {
     @Published var wakeProblem: String?
     let wake = WakeListener()
     var wakeTimer: Timer?
+    /// The website Jarvis opened last, and when (nil name: one it cannot search).
+    var lastSite: (String?, Date)?
+    private var askedForScreen = false
     var wakeRetry: Date?
     var wakeKey = ""
     var wakeAsking = false
@@ -1061,6 +1064,11 @@ final class AppState: ObservableObject {
         // Name a missing permission now, instead of sending a request no frame can follow.
         if let problem = checkReadiness(for: .typed) {
             JarvisLog.add("blocked: \(problem.id)")
+            // Puts Jarvis in the Screen Recording list, once per launch; macOS shows its own question.
+            if problem.id == "screen-recording", !quietSessions, !askedForScreen {
+                askedForScreen = true
+                CGRequestScreenCaptureAccess()
+            }
             notify(CompanionNotice(short: problem.short, full: problem.full), state: .error)
             speakLine("I can open apps and websites, but for that one I need a permission. \(problem.short), in System Settings.")
             return  // the draft stays, so the request can be sent again once it is fixed
