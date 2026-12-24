@@ -357,14 +357,22 @@ struct SettingsView: View {
 
     var voice: some View {
         Form {
-            Section(header: FormHeader("Hey Jarvis")) {
+            Section(header: FormHeader("Hey")) {
                 Toggle(isOn: Binding(get: { state.wakeWordOn }, set: { state.setWakeWord($0) })) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Listen for “Hey Jarvis”")
-                        Text("The microphone stays open while this is on. This Mac does the listening itself: no sound is saved or sent, and only the words after “Hey Jarvis” go to your model. It listens in the language picked below. Say “Hey Jarvis, stop” to stop a task.")
+                        Text("Listen for “Hey”")
+                        Text("The microphone stays open while this is on. This Mac does the listening itself: no sound is saved or sent, and only the words after “Hey” go to your model. It listens in the language picked below. Say “Hey, stop” to stop a task.")
                             .font(T.callout).foregroundStyle(P.ink2)
                     }
                 }
+                Toggle(isOn: $state.wakeOnHey) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Just “Hey” is enough")
+                        Text("Works when “Hey” is the first word after a short pause. Turn this off if talk in the room or the TV starts it by accident: then it needs “Hey Jarvis”.")
+                            .font(T.callout).foregroundStyle(P.ink2)
+                    }
+                }
+                .disabled(!state.wakeWordOn)
                 if let p = state.wakeProblem { Text(p).font(T.callout).foregroundStyle(P.cutaway) }
             }
             Section(header: FormHeader("Voice")) {

@@ -23,6 +23,13 @@ jobs:
           python-version: "3.12"
       - name: Wake word and voice tests
         run: app/scripts/test.sh --filter "WakeWordTests|PapaVoiceTests|EverydayOpenTests"
+      - name: Signing key
+        env:
+          JARVIS_SIGNING_KEY: ${{ secrets.JARVIS_SIGNING_KEY }}
+        run: |
+          id="$(scripts/ci_signing.sh)"
+          test -n "$id"
+          echo "JARVIS_SIGN_SHA1=$id" >> "$GITHUB_ENV"
       - name: Build the app with its brain inside
         run: scripts/build_dmg.sh
       - name: The app starts its own brain
@@ -32,6 +39,10 @@ jobs:
           mkdir -p out/root
           ditto build/dmg/stage/Freefall.app out/root/Jarvis.app
           codesign --verify --strict out/root/Jarvis.app
+          # What macOS remembers with a permission: must name the certificate, not this one build.
+          codesign -d -r- out/root/Jarvis.app 2>&1 | tee out/requirement.txt
+          grep -q 'certificate' out/requirement.txt
+          rm out/requirement.txt
           ln -s /Applications out/root/Applications
           hdiutil create -quiet -volname Jarvis -srcfolder out/root -fs APFS -format ULMO out/Jarvis.dmg
           (cd out && shasum -a 256 Jarvis.dmg > SHA256SUMS)

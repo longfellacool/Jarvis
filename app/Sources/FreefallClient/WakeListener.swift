@@ -24,6 +24,8 @@ public final class WakeListener {
     public var onEvent: ((WakeSession.Event) -> Void)?
     public var onProblem: ((Problem?) -> Void)?
     public private(set) var running = false
+    /// Just "Hey" wakes it too. Takes effect at the next start.
+    public var heyAlone = false
 
     /// A recognition request is replaced this often, so it never grows without end.
     static let renewAfter: TimeInterval = 50
@@ -90,7 +92,7 @@ public final class WakeListener {
         timer = nil
         endRequest()
         mic.stop()
-        session = WakeSession()
+        session = WakeSession(heyAlone: heyAlone)
         retryAt = nil
     }
 
@@ -108,12 +110,12 @@ public final class WakeListener {
     private func renew(keepSession: Bool = false) {
         endRequest()
         retryAt = nil
-        if keepSession { session.transcriptRestarted() } else { session = WakeSession() }
+        if keepSession { session.transcriptRestarted() } else { session = WakeSession(heyAlone: heyAlone) }
         guard running, let recognizer else { return }
         let r = SFSpeechAudioBufferRecognitionRequest()
         r.requiresOnDeviceRecognition = true
         r.shouldReportPartialResults = true
-        r.contextualStrings = ["Hey Jarvis", "Oye Jarvis", "Jarvis"]
+        r.contextualStrings = ["Hey", "Hey Jarvis", "Oye Jarvis", "Jarvis"]
         startedAt = now
         heardAt = now
         let gen = generation

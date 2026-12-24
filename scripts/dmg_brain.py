@@ -653,7 +653,12 @@ def brain_entitlements(adhoc: bool, out_dir: Path) -> Path:
 
 def codesign_args(identity: str | None, entitlements: Path | None = None) -> list[str]:
     args = ["codesign", "--force", "--options", "runtime"]
-    if identity:
+    # Jarvis's own certificate (scripts/ci_signing.sh): not Apple's, but the same
+    # in every build, so macOS keeps the permissions after an update.
+    own = os.environ.get("JARVIS_SIGN_SHA1", "").strip()
+    if own and not identity:
+        args += ["--timestamp=none", "--sign", own]
+    elif identity:
         args += ["--timestamp", "--sign", identity]
     else:
         args += ["--sign", "-"]

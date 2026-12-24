@@ -256,6 +256,8 @@ final class AppState: ObservableObject {
     /// Spoken language, ISO 639-1 ("" = detect).
     /// "Hey Jarvis" (AppState+Wake.swift): on unless turned off.
     @Published var wakeWordOn: Bool { didSet { defaults.set(wakeWordOn, forKey: "wakeWordOn") } }
+    /// Just "Hey" starts it, without the name.
+    @Published var wakeOnHey: Bool { didSet { defaults.set(wakeOnHey, forKey: "wakeOnHey") } }
     /// Why it is not listening, in plain words; nil when nothing is wrong.
     @Published var wakeProblem: String?
     let wake = WakeListener()
@@ -529,6 +531,7 @@ final class AppState: ObservableObject {
         updateDaily = d.bool(forKey: "updateDailyCheck")  // off unless turned on
         voiceLocal = d.bool(forKey: "voiceLocal")
         voiceLanguage = d.string(forKey: "voiceLanguage") ?? ""
+        wakeOnHey = d.object(forKey: "wakeOnHey") as? Bool ?? true
         wakeWordOn = d.object(forKey: "wakeWordOn") as? Bool ?? true
         // Answers are written on screen; speaking them is opt-in (off until turned on).
         voiceOn = d.object(forKey: "voiceOn") as? Bool ?? (d === UserDefaults.standard)  // Jarvis talks back

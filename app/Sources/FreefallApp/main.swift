@@ -366,7 +366,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     func statusMenu() -> NSMenu {
         let m = NSMenu()
         m.autoenablesItems = false
-        let wake = NSMenuItem(title: "Listen for “Hey Jarvis”", action: #selector(toggleWakeWord), keyEquivalent: "")
+        let wake = NSMenuItem(title: state.wakeOnHey ? "Listen for “Hey”" : "Listen for “Hey Jarvis”", action: #selector(toggleWakeWord), keyEquivalent: "")
         wake.target = self
         wake.state = state.wakeWordOn ? .on : .off
         m.addItem(wake)

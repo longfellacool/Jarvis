@@ -30,7 +30,7 @@ extension AppState {
     }
 
     func syncWakeWord() {
-        let key = "\(voiceLanguage)|\(companion.microphoneUID ?? "")"
+        let key = "\(voiceLanguage)|\(companion.microphoneUID ?? "")|\(wakeOnHey)"
         if wake.running, !wakeShouldRun || key != wakeKey { wake.stop() }
         guard wakeShouldRun, !wake.running, !wakeAsking else { return }
         if key == wakeKey, let at = wakeRetry, Date() < at { return }
@@ -44,6 +44,7 @@ extension AppState {
             if let problem {
                 self.wake.onProblem?(problem)
             } else if self.wakeShouldRun {
+                self.wake.heyAlone = self.wakeOnHey
                 self.wake.start(locale: SpeechFallback.locale(voiceLanguage: self.voiceLanguage), deviceID: self.chosenMicrophone)
             }
         }
