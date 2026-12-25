@@ -825,7 +825,7 @@ public final class ClientSession {
         framesHeld = why.map { ($0, since) }
         if let why {
             events.log("frames held for \(Int(clock.now() - since)) s: \(why.rawValue)")
-            JarvisLog.add("\(why.rawValue) [in front: \(NSWorkspace.shared.frontmostApplication?.localizedName ?? "?")]")
+            JarvisLog.add("\(why.rawValue) [\(SecureFieldMask.explainHold())]")
             overlay?.model.showError(why.overlayText)
         } else {
             events.log("frames flow again")

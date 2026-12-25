@@ -65,67 +65,83 @@ import Testing
         #expect(s.tick(now: 2) == .request("open the downloads folder please"))
     }
 
-    // MARK: Just "Hey"
+    // MARK: Just "Jarvis"
 
-    @Test func heyAloneStartsARequest() {
-        var s = WakeSession(heyAlone: true)
-        #expect(s.heard("Hey", now: 0) == .woke)
-        #expect(s.heard("Hey open", now: 0.3) == nil)
-        #expect(s.heard("Hey open calculator", now: 0.7) == nil)
-        #expect(s.tick(now: 2.2) == .request("open calculator"))
+    @Test func theNameAndTheRequestInOneBreath() {
+        var s = WakeSession(nameAlone: true)
+        #expect(s.heard("Jarvis", now: 0) == .woke)
+        #expect(s.heard("Jarvis open", now: 0.4) == nil)
+        #expect(s.heard("Jarvis open calculator", now: 0.8) == nil)
+        #expect(s.tick(now: 1.5) == nil)
+        #expect(s.tick(now: 2.3) == .request("open calculator"))
     }
 
-    @Test func heyThenAPauseThenTheRequest() {
-        var s = WakeSession(heyAlone: true)
-        #expect(s.heard("Hey", now: 0) == .woke)
-        #expect(s.heard("open Firefox", now: 1.5) == nil)
-        #expect(s.tick(now: 3) == .request("open Firefox"))
-        var again = WakeSession(heyAlone: true)
-        #expect(again.heard("Hey", now: 0) == .woke)
-        #expect(again.heard("Hey open Firefox", now: 1.5) == nil)
-        #expect(again.tick(now: 3) == .request("open Firefox"))
+    @Test func heAnswersThenHearsTheRequest() {
+        var s = WakeSession(nameAlone: true)
+        #expect(s.heard("Jarvis", now: 0) == .woke)
+        #expect(s.tick(now: 0.5) == nil)
+        #expect(s.tick(now: 1) == .ready)
+        #expect(s.tick(now: 1.2) == nil)  // once
+        // His own voice comes back through the microphone: not a request.
+        #expect(s.heard("Jarvis yes", now: 1.4) == nil)
+        #expect(s.heard("Jarvis yes sir", now: 1.6) == nil)
+        #expect(s.tick(now: 4) == nil)
+        #expect(s.heard("Jarvis yes sir open Safari", now: 4.5) == nil)
+        #expect(s.tick(now: 6) == .request("open Safari"))
     }
 
-    @Test func theNameIsStillFineAfterHey() {
-        for said in ["Hey Jarvis open Safari", "Hey Travis open Safari"] {
-            var s = WakeSession(heyAlone: true)
-            #expect(s.heard("Hey", now: 0) == .woke)
-            #expect(s.heard(said, now: 0.5) == nil)
-            #expect(s.tick(now: 2) == .request("open Safari"))
+    @Test func theAnswerInANewTranscriptIsDroppedToo() {
+        var s = WakeSession(nameAlone: true)
+        #expect(s.heard("Hey Jarvis", now: 0) == .woke)
+        #expect(s.tick(now: 1) == .ready)
+        s.transcriptRestarted()
+        #expect(s.heard("Yes sir", now: 1.8) == nil)
+        #expect(s.tick(now: 4) == nil)
+        s.transcriptRestarted()
+        #expect(s.heard("close the Walmart tab", now: 5) == nil)
+        #expect(s.tick(now: 6.5) == .request("close the Walmart tab"))
+    }
+
+    @Test func calledAndThenNothing() {
+        var s = WakeSession(nameAlone: true)
+        #expect(s.heard("Jarvis", now: 0) == .woke)
+        #expect(s.tick(now: 1) == .ready)
+        #expect(s.tick(now: 8.9) == nil)
+        #expect(s.tick(now: 9) == .gaveUp)
+    }
+
+    @Test func heyAloneNoLongerWakesIt() {
+        for said in ["Hey does your mom have any tamales left to sell", "Hey sister I'm here", "Hey open calculator"] {
+            var s = WakeSession(nameAlone: true)
+            #expect(s.heard(said, now: 0) == nil)
         }
+        var s = WakeSession(nameAlone: true)
+        #expect(s.heard("Hey Jarvis open Notes", now: 0) == .woke)
+        #expect(s.tick(now: 2) == .request("open Notes"))
     }
 
-    @Test func heyMustStartNewSpeech() {
-        var s = WakeSession(heyAlone: true)
-        #expect(s.heard("and then he said", now: 0) == nil)
-        #expect(s.heard("and then he said hey open the door", now: 0.3) == nil)
-        // After a pause it is a new start, in the same transcript.
-        #expect(s.heard("and then he said hey open the door hey open Notes", now: 2) == .woke)
+    @Test func talkAboutJarvisIsNotARequest() {
+        var s = WakeSession(nameAlone: true)
+        #expect(s.heard("I am building Jarvis on my Mac", now: 0) == nil)
+        #expect(s.heard("I am building Jarvis on my Mac Jarvis open Notes", now: 2) == .woke)
         #expect(s.tick(now: 3.5) == .request("open Notes"))
-    }
-
-    @Test func heyToSomebodyElseIsDropped() {
-        for said in ["Hey guys welcome back to the channel", "Hey how are you doing", "Hey Siri set a timer", "Hey what's up"] {
-            var s = WakeSession(heyAlone: true)
-            #expect(s.heard(said, now: 0) == .woke)
-            #expect(s.tick(now: 1.5) == .gaveUp)
-        }
-    }
-
-    @Test func aWordCorrectedAwayFromHeyIsDropped() {
-        var s = WakeSession(heyAlone: true)
-        #expect(s.heard("Hey", now: 0) == .woke)
-        #expect(s.heard("Hayden said", now: 0.2) == .gaveUp)
-        #expect(!s.awake && s.heyAlone)
-    }
-
-    @Test func heyStopAndSilence() {
-        var s = WakeSession(heyAlone: true)
-        #expect(s.heard("Hey stop", now: 0) == .woke)
-        #expect(s.tick(now: 1.5) == .stop)
-        #expect(s.heard("Hey", now: 10) == .woke)
-        #expect(s.tick(now: 15) == .gaveUp)
+        var about = WakeSession(nameAlone: true)
+        #expect(about.heard("Jarvis is working great", now: 0) == .woke)
+        #expect(about.tick(now: 1.5) == .gaveUp)
+        #expect(about.nameAlone && !about.awake)
         var off = WakeSession()
-        #expect(off.heard("Hey open calculator", now: 0) == nil)
+        #expect(off.heard("Jarvis open calculator", now: 0) == nil)
+    }
+
+    @Test func aWordCorrectedAwayFromTheNameIsDropped() {
+        var s = WakeSession(nameAlone: true)
+        #expect(s.heard("Jarvis", now: 0) == .woke)
+        #expect(s.heard("Service said", now: 0.2) == .gaveUp)
+    }
+
+    @Test func jarvisStop() {
+        var s = WakeSession(nameAlone: true)
+        #expect(s.heard("Jarvis stop", now: 0) == .woke)
+        #expect(s.tick(now: 1.5) == .stop)
     }
 }

@@ -574,6 +574,33 @@ public final class SecureFieldMask: @unchecked Sendable {
         search: { searchTextFields($0) },
         now: { ProcessInfo.processInfo.systemUptime })
 
+    /// Why the focus could not be checked, for the local log: the read that
+    /// failed and the apps with a window above the front one. Names only.
+    public static func explainHold() -> String {
+        guard let front = NSWorkspace.shared.frontmostApplication else { return "no front app" }
+        func say<T>(_ r: AXRead<T>) -> String {
+            switch r {
+            case .value: return "ok"
+            case .absent: return "none"
+            case .failed(let e): return "error \(e.rawValue)"
+            }
+        }
+        let app = AXUIElementCreateApplication(front.processIdentifier)
+        AXUIElementSetMessagingTimeout(app, 0.3)
+        let focus = liveAX.focused(app)
+        var role = "-"
+        if case .value(let e) = focus { role = say(liveAX.role(e)) }
+        var above: [String] = []
+        let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        for w in info {
+            guard let pid = w[kCGWindowOwnerPID as String] as? pid_t, pid != getpid() else { continue }
+            if pid == front.processIdentifier { break }
+            above.append("\(w[kCGWindowOwnerName as String] as? String ?? "?")@\(w[kCGWindowLayer as String] as? Int ?? 0)")
+        }
+        return "in front: \(front.localizedName ?? "?"); system focus \(say(liveAX.focusedApp())); app focus \(say(focus)); role \(role); "
+            + "trusted \(AXIsProcessTrusted()); secure input \(IsSecureEventInputEnabled()); above: \(above.prefix(8).joined(separator: ", "))"
+    }
+
     // MARK: - One web page
 
     /// What a check of one page found.

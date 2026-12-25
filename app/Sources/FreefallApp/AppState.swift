@@ -256,8 +256,15 @@ final class AppState: ObservableObject {
     /// Spoken language, ISO 639-1 ("" = detect).
     /// "Hey Jarvis" (AppState+Wake.swift): on unless turned off.
     @Published var wakeWordOn: Bool { didSet { defaults.set(wakeWordOn, forKey: "wakeWordOn") } }
-    /// Just "Hey" starts it, without the name.
-    @Published var wakeOnHey: Bool { didSet { defaults.set(wakeOnHey, forKey: "wakeOnHey") } }
+    /// Just "Jarvis" starts it, without "Hey".
+    @Published var wakeOnName: Bool { didSet { defaults.set(wakeOnName, forKey: "wakeOnName") } }
+    /// He answers "Yes, sir" when called.
+    @Published var saysYesSir: Bool { didSet { defaults.set(saysYesSir, forKey: "saysYesSir") } }
+    /// Jarvis's own short lines, always spoken on this Mac: never the cloud voice, so never credits.
+    var ownVoice: SystemSpeech?
+    var ownVoiceKey = ""
+    /// He already said "Yes, sir" for the request being heard.
+    var answeredCall = false
     /// Why it is not listening, in plain words; nil when nothing is wrong.
     @Published var wakeProblem: String?
     let wake = WakeListener()
@@ -534,7 +541,8 @@ final class AppState: ObservableObject {
         updateDaily = d.bool(forKey: "updateDailyCheck")  // off unless turned on
         voiceLocal = d.bool(forKey: "voiceLocal")
         voiceLanguage = d.string(forKey: "voiceLanguage") ?? ""
-        wakeOnHey = d.object(forKey: "wakeOnHey") as? Bool ?? true
+        wakeOnName = d.object(forKey: "wakeOnName") as? Bool ?? true
+        saysYesSir = d.object(forKey: "saysYesSir") as? Bool ?? true
         wakeWordOn = d.object(forKey: "wakeWordOn") as? Bool ?? true
         // Answers are written on screen; speaking them is opt-in (off until turned on).
         voiceOn = d.object(forKey: "voiceOn") as? Bool ?? (d === UserDefaults.standard)  // Jarvis talks back
@@ -1057,7 +1065,7 @@ final class AppState: ObservableObject {
     func ask(_ text: String, replay: Bool = false) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
-        if !replay, browseDirectly(t) || openDirectly(t) {
+        if !replay, browseDirectly(t) || closeDirectly(t) || openDirectly(t) {
             draft = ""
             return
         }

@@ -111,6 +111,24 @@ public enum EverydayOpen {
         return s
     }
 
+    /// "Close Safari", "quit the Calculator app": the app's name.
+    public static func closeTarget(_ text: String) -> String? {
+        guard let s = normal(text), let g = groups(s, #"^(?:close|quit|exit|shut|cierra)(?:\s+(?:out|down))?\s+(?:the\s+|my\s+|la\s+|el\s+)?(.+?)(?:\s+(?:app|application|program|browser))?$"#) else { return nil }
+        let name = g[0]
+        if let app = apps[name] { return app }
+        let words = name.split(separator: " ").map(String.init)
+        guard (1...4).contains(words.count), !words.contains(where: more.contains),
+              !words.contains(where: ["all", "every", "everything", "computer", "mac", "window", "windows", "tabs"].contains) else { return nil }
+        return name
+    }
+
+    /// Only the start of a request ("Close"): asked about, never sent to the AI.
+    public static func unfinished(_ text: String) -> String? {
+        guard let s = normal(text) else { return nil }
+        return ["close": "Close", "open": "Open", "search": "Search for", "search for": "Search for", "go to": "Go to",
+                "switch to": "Switch to", "look up": "Look up"][s]
+    }
+
     /// An https address, or the name of an app or folder; nil: not this kind of request.
     /// `lastSite`: the site opened a moment ago, where a plain "search for ..." goes.
     public static func target(_ text: String, lastSite: String? = nil) -> String? {

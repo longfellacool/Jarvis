@@ -2,7 +2,7 @@ import AppKit
 import FreefallClient
 import FreefallCore
 
-/// "Hey Jarvis": the always-on listener and what it starts. The sound is
+/// "Jarvis": the always-on listener and what it starts. The sound is
 /// recognized on this Mac; only the request after the phrase is sent, as text,
 /// the same way a typed request is.
 extension AppState {
@@ -17,7 +17,7 @@ extension AppState {
         wake.onEvent = { [weak self] in self?.wakeEvent($0) }
         wake.onProblem = { [weak self] p in
             self?.wakeProblem = p?.words
-            JarvisLog.add(p.map { "listening problem: \($0.words)" } ?? "listening")
+            JarvisLog.add(p.map { "listening problem: \($0.words)" } ?? "listening [replies \(self.map { "\($0.voiceOn ? "on" : "off"), \($0.voiceEngine.rawValue), \($0.voiceName.isEmpty ? "default voice" : $0.voiceName)" } ?? "")]")
             // Not permanent (a busy or unplugged microphone): try again later.
             self?.wakeRetry = p == nil ? nil : Date().addingTimeInterval(p == .audio ? 5 : 60)
         }
@@ -31,7 +31,7 @@ extension AppState {
     }
 
     func syncWakeWord() {
-        let key = "\(voiceLanguage)|\(companion.microphoneUID ?? "")|\(wakeOnHey)"
+        let key = "\(voiceLanguage)|\(companion.microphoneUID ?? "")|\(wakeOnName)"
         if wake.running, !wakeShouldRun || key != wakeKey { wake.stop() }
         guard wakeShouldRun, !wake.running, !wakeAsking else { return }
         if key == wakeKey, let at = wakeRetry, Date() < at { return }
@@ -45,7 +45,7 @@ extension AppState {
             if let problem {
                 self.wake.onProblem?(problem)
             } else if self.wakeShouldRun {
-                self.wake.heyAlone = self.wakeOnHey
+                self.wake.nameAlone = self.wakeOnName
                 self.wake.start(locale: SpeechFallback.locale(voiceLanguage: self.voiceLanguage), deviceID: self.chosenMicrophone)
             }
         }
@@ -60,7 +60,53 @@ extension AppState {
 
     /// Said in the chosen voice, when Speak replies is on.
     func speakLine(_ text: String) {
-        if voiceOn, !quietSessions { playTestReply(text) }
+        if voiceOn, !quietSessions { sayMyself(text) }
+    }
+
+    /// In the picked on-device voice, after anything he is still saying.
+    /// With a cloud voice picked, Papa says it: these lines never cost credits.
+    private func sayMyself(_ text: String) {
+        let voice = voiceEngine == .system ? voiceName : Papa.id
+        let key = "\(voice)|\(voiceRate)"
+        if ownVoice == nil || key != ownVoiceKey {
+            ownVoice = SystemSpeech(voice: voice.isEmpty ? nil : voice, rate: voiceRate)
+            ownVoiceKey = key
+        }
+        ownVoice?.speak(text)
+    }
+
+    private func answerCall() {
+        guard saysYesSir, !quietSessions, !answeredCall else { return }
+        answeredCall = true
+        sayMyself("Yes, sir.")
+    }
+
+    /// "Close Safari": quits that app the normal way (it can still ask about
+    /// unsaved work). No AI, no permission. False: not that kind of request.
+    func closeDirectly(_ text: String) -> Bool {
+        guard !quietSessions, forcedMode == nil, sharedApp == nil || captureMode != .app, mode == .background || mode == .drive else { return false }
+        if let verb = EverydayOpen.unfinished(text) {
+            JarvisLog.add("unfinished: \(verb)")
+            overlay.model.set(state: .idle)
+            overlay.model.say("\(verb) what?")
+            speakLine("\(verb) what, sir?")
+            return true
+        }
+        guard let name = EverydayOpen.closeTarget(text) else { return false }
+        guard let app = Apps.find(name), app.activationPolicy == .regular, app.processIdentifier != getpid(),
+              app.bundleIdentifier != "com.apple.finder" else {
+            guard case .app? = DirectOpen.resolve(name) else { return false }
+            finishBrowsing(.done("\(name.capitalized) is not open."))
+            return true
+        }
+        let label = app.localizedName ?? name
+        overlay.model.set(state: .thinking)
+        let asked = app.terminate()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            JarvisLog.add("close \(label): \(app.isTerminated ? "ok" : asked ? "still open" : "refused")")
+            self?.finishBrowsing(app.isTerminated ? .done("Closed \(label).") : .failed("\(label) is still open. It may be asking you something."))
+        }
+        return true
     }
 
     var recentSite: String? {
@@ -143,17 +189,23 @@ extension AppState {
         case .woke:
             session?.stopSpeaking()
             testVoice?.stop()
+            ownVoice?.stop()
+            answeredCall = false
             JarvisLog.add("woke")
             NSSound(named: "Tink")?.play()
             if free { overlay.model.set(state: .listening) }
+        case .ready:
+            answerCall()
         case .request(let text):
+            answerCall()
             JarvisLog.add("heard: \(text) [mode \(mode.rawValue)]")
             overlay.model.transcript(text)
             if overlay.model.state == .listening { overlay.model.set(state: .thinking) }
-            NSSound(named: "Pop")?.play()
+            if !saysYesSir { NSSound(named: "Pop")?.play() }
             ask(text)
         case .stop:
             stop()
+            answerCall()
         case .gaveUp:
             if overlay.model.state == .listening { overlay.model.set(state: .idle) }
         }

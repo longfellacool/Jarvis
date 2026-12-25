@@ -3,7 +3,7 @@ import FreefallCore
 import Foundation
 import Speech
 
-/// Keeps the microphone open and waits for "Hey Jarvis". All recognition runs
+/// Keeps the microphone open and waits for "Jarvis". All recognition runs
 /// on this Mac (`requiresOnDeviceRecognition`): the sound never leaves it and
 /// is never saved. Only the words after the phrase are handed on, as text.
 /// Main thread only, except the microphone callback.
@@ -24,8 +24,8 @@ public final class WakeListener {
     public var onEvent: ((WakeSession.Event) -> Void)?
     public var onProblem: ((Problem?) -> Void)?
     public private(set) var running = false
-    /// Just "Hey" wakes it too. Takes effect at the next start.
-    public var heyAlone = false
+    /// Just "Jarvis" wakes it too. Takes effect at the next start.
+    public var nameAlone = false
 
     /// A recognition request is replaced this often, so it never grows without end.
     static let renewAfter: TimeInterval = 50
@@ -92,7 +92,7 @@ public final class WakeListener {
         timer = nil
         endRequest()
         mic.stop()
-        session = WakeSession(heyAlone: heyAlone)
+        session = WakeSession(nameAlone: nameAlone)
         retryAt = nil
     }
 
@@ -110,12 +110,12 @@ public final class WakeListener {
     private func renew(keepSession: Bool = false) {
         endRequest()
         retryAt = nil
-        if keepSession { session.transcriptRestarted() } else { session = WakeSession(heyAlone: heyAlone) }
+        if keepSession { session.transcriptRestarted() } else { session = WakeSession(nameAlone: nameAlone) }
         guard running, let recognizer else { return }
         let r = SFSpeechAudioBufferRecognitionRequest()
         r.requiresOnDeviceRecognition = true
         r.shouldReportPartialResults = true
-        r.contextualStrings = ["Hey", "Hey Jarvis", "Oye Jarvis", "Jarvis"]
+        r.contextualStrings = ["Jarvis", "Hey Jarvis", "Oye Jarvis"]
         startedAt = now
         heardAt = now
         let gen = generation
@@ -146,6 +146,11 @@ public final class WakeListener {
     private func tick() {
         guard running else { return }
         if let e = session.tick(now: now) {
+            // Still listening for the request: nothing starts over.
+            if e == .ready {
+                onEvent?(e)
+                return
+            }
             renew()
             onEvent?(e)
             return
