@@ -1057,7 +1057,7 @@ final class AppState: ObservableObject {
     func ask(_ text: String, replay: Bool = false) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
-        if !replay, openDirectly(t) {
+        if !replay, browseDirectly(t) || openDirectly(t) {
             draft = ""
             return
         }

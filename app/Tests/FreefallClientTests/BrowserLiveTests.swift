@@ -1,0 +1,81 @@
+import AppKit
+import FreefallCore
+import Testing
+@testable import FreefallClient
+
+/// Drives real browsers with real pages. Only on the test machine
+/// (JARVIS_LIVE_BROWSER=1): it opens and closes windows.
+@Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["JARVIS_LIVE_BROWSER"] == "1"))
+struct BrowserLiveTests {
+    /// A long page whose title says where it is scrolled and how big it is.
+    static func page(_ dir: URL, _ name: String) throws -> URL {
+        let html = """
+        <!doctype html><meta charset=utf-8><title>\(name)</title><body style="height:9000px;margin:0"><h1>\(name)</h1>
+        <script>const r0=devicePixelRatio;let n=+(sessionStorage.n||0)+1;sessionStorage.n=n;
+        function t(){const y=scrollY,m=document.documentElement.scrollHeight-innerHeight;
+        document.title="\(name)"+(y<5?" attop":y>m-5?" atbottom":" middle")+(devicePixelRatio>r0?" big":"")+" load"+n}
+        addEventListener("scroll",t);addEventListener("resize",t);t()</script>
+        """
+        let url = dir.appendingPathComponent("\(name).html")
+        try html.write(to: url, atomically: true, encoding: .utf8)
+        return url
+    }
+
+    static func open(_ urls: [URL], in app: URL) async throws -> NSRunningApplication {
+        let cfg = NSWorkspace.OpenConfiguration()
+        cfg.activates = true
+        return try await NSWorkspace.shared.open(urls, withApplicationAt: app, configuration: cfg)
+    }
+
+    @Test(arguments: ["com.google.Chrome", "org.mozilla.firefox", "com.apple.Safari"])
+    func everydayBrowsing(_ bundle: String) async throws {
+        try #require(AXIsProcessTrusted(), "the test machine must allow Accessibility")
+        let appURL = try #require(NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle), "\(bundle) is not installed")
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("jarvis-live-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let walmart = try Self.page(dir, "Walmart"), reddit = try Self.page(dir, "Reddit"), target = try Self.page(dir, "Target")
+        var app = try await Self.open([walmart], in: appURL)
+        try await Task.sleep(for: .seconds(6))
+        for u in [reddit, target] {
+            app = try await Self.open([u], in: appURL)
+            try await Task.sleep(for: .seconds(2))
+        }
+        let ax = AXNode.application(pid: app.processIdentifier)
+        await MainActor.run { KeyboardLayout.shared.warmUp() }
+        let control = BrowserControl()
+        var report: [String] = []
+
+        /// Says it as the user would, then checks the page's own title.
+        func say(_ words: String, _ check: @escaping (String) -> Bool) {
+            let action = BrowserCommand.parse(words)
+            let out = action.map { control.perform($0, in: app) }
+            let ok = BrowserControl.wait(4) { check(BrowserControl.title(ax)) }
+            let line = "LIVE \(app.localizedName ?? bundle) | \(words) | \(ok ? "PASS" : "FAIL") | \(out.map { "\($0)" } ?? "not understood") | title: \(BrowserControl.title(ax))"
+            report.append(line)
+            print(line)
+            #expect(ok, "\(line)")
+        }
+        print("LIVE \(app.localizedName ?? bundle) windows: \(ax.windows.map(\.title)) tabs: \(BrowserControl.tabs(ax).map(BrowserControl.tabTitle))")
+        say("switch to the Walmart tab") { $0.contains("Walmart") }
+        say("scroll down") { $0.contains("Walmart middle") }
+        say("scroll to the bottom") { $0.contains("atbottom") }
+        say("scroll up") { $0.contains("middle") }
+        say("scroll to the top") { $0.contains("attop") }
+        say("zoom in") { $0.contains("big") }
+        say("zoom back to normal") { !$0.contains("big") }
+        say("refresh the page") { $0.contains("load2") }
+        say("next tab") { !$0.contains("Walmart") }
+        say("previous tab") { $0.contains("Walmart") }
+        say("switch to the Reddit tab") { $0.contains("Reddit") }
+        say("close the Walmart tab") { !$0.contains("Walmart") && !$0.isEmpty }
+        // It is really gone, and the others are not.
+        let gone = control.perform(.switchTo("walmart"), in: app)
+        print("LIVE \(app.localizedName ?? bundle) | Walmart is gone | \(gone == .notFound("walmart") ? "PASS" : "FAIL") | \(gone)")
+        #expect(gone == .notFound("walmart"))
+        say("switch to the Target tab") { $0.contains("Target") }
+        say("switch to the Reddit tab") { $0.contains("Reddit") }
+        say("close this tab") { !$0.contains("Reddit") }
+        say("reopen the last closed tab") { $0.contains("Reddit") }
+        app.terminate()
+    }
+}

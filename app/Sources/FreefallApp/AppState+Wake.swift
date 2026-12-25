@@ -13,6 +13,7 @@ extension AppState {
     /// On launch. Keeps the listener in step with the settings and the other
     /// microphone uses: checked twice a second, cheap when nothing changed.
     func startWakeWord() {
+        BrowserControl.shared.watch()
         wake.onEvent = { [weak self] in self?.wakeEvent($0) }
         wake.onProblem = { [weak self] p in
             self?.wakeProblem = p?.words
@@ -65,6 +66,44 @@ extension AppState {
     var recentSite: String? {
         guard let (name, at) = lastSite, Date().timeIntervalSince(at) < 300 else { return nil }
         return name
+    }
+
+    /// Tabs, scrolling and the like, in the browser itself: no AI, no credits.
+    /// False: not a browsing command, or no browser to do it in.
+    func browseDirectly(_ text: String) -> Bool {
+        guard !quietSessions, forcedMode == nil, sharedApp == nil || captureMode != .app,
+              mode == .background || mode == .drive, let action = BrowserCommand.parse(text) else { return false }
+        let browser = BrowserControl.shared
+        guard let app = browser.browser(for: action) else {
+            if action.needsBrowserInFront { return false }
+            finishBrowsing(.failed("No browser is open."))
+            return true
+        }
+        overlay.model.set(state: .thinking)
+        browser.run(action, in: app) { [weak self] outcome in
+            guard let self else { return }
+            JarvisLog.add("browser \(action) in \(app.localizedName ?? "?"): \(outcome)")
+            // "Go to the Walmart tab" with no such tab: open the site instead.
+            if case .notFound(let name) = outcome, case .switchTo = action, self.openDirectly("open \(name)") { return }
+            self.finishBrowsing(outcome)
+        }
+        return true
+    }
+
+    private func finishBrowsing(_ outcome: BrowserControl.Outcome) {
+        switch outcome {
+        case .done(let line):
+            overlay.model.set(state: .idle)
+            overlay.model.say(line)
+            speakLine(line)
+        case .notFound(let name):
+            let line = "I can't find a \(name) tab."
+            notify(CompanionNotice(short: "No \(name) tab", full: line), state: .error)
+            speakLine(line)
+        case .failed(let line):
+            notify(CompanionNotice(short: "That did not work", full: line), state: .error)
+            speakLine(line)
+        }
     }
 
     /// Opens an app, a folder or a website itself: no brain, no AI and no

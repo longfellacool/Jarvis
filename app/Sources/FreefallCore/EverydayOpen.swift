@@ -99,15 +99,27 @@ public enum EverydayOpen {
         s.replacingOccurrences(of: pattern, with: "", options: .regularExpression)
     }
 
-    /// An https address, or the name of an app or folder; nil: not this kind of request.
-    /// `lastSite`: the site opened a moment ago, where a plain "search for ..." goes.
-    public static func target(_ text: String, lastSite: String? = nil) -> String? {
+    /// The request in plain lowercase, without "can you", "please" and the
+    /// like; nil: not a short spoken request.
+    static func normal(_ text: String) -> String? {
         guard text.count <= 160, !text.contains(where: { "\n\"“”‘«»".contains($0) }) else { return nil }
         var s = text.replacingOccurrences(of: "’", with: "'")
             .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "en_US"))
             .trimmingCharacters(in: CharacterSet(charactersIn: " .!?¡¿,"))
         s = cut(s, #"^((please|hey|ok|okay|jarvis|just|go ahead and|(can|could|would|will) you|i (want|need) you to|por favor|oye|puedes|podrias|quiero que)[,\s]+)+"#)
         s = cut(s, #"([,\s]+(please|for me|right now|now|por favor))+$"#)
+        return s
+    }
+
+    /// An https address, or the name of an app or folder; nil: not this kind of request.
+    /// `lastSite`: the site opened a moment ago, where a plain "search for ..." goes.
+    public static func target(_ text: String, lastSite: String? = nil) -> String? {
+        guard var s = normal(text) else { return nil }
+        // "Inside of Walmart, can you search for dog food": the site said first.
+        if let g = groups(s, #"^(?:inside\s+of|inside|in|on)\s+(.+?)[,\s]+(?:(?:can|could)\s+you\s+)?((?:search|look\s+up|look\s+for|find|shop\s+for)\s+.+)$"#),
+           let site = searchable(g[0]) {
+            s = g[1] + " on " + site
+        }
         let newTab = #"^(open|abre)\s+(up\s+)?((a|another|una)\s+)?(new\s+tab|nueva\s+pestana)"#
         if s.range(of: newTab + "$", options: .regularExpression) != nil { return "https://www.google.com" }
         s = cut(s, newTab + #"\s+(and\s+then|and|then|y)\s+"#)
