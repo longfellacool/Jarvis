@@ -31,25 +31,41 @@ struct BrowserLiveTests {
         try? f.close()
     }
 
-    static func open(_ urls: [URL], in app: URL) async throws -> NSRunningApplication {
-        let cfg = NSWorkspace.OpenConfiguration()
-        cfg.activates = true
-        return try await NSWorkspace.shared.open(urls, withApplicationAt: app, configuration: cfg)
+    /// Through /usr/bin/open, which does not wait for the browser's first-run work.
+    static func open(_ url: URL?, _ bundle: String, first: Bool = false) throws {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+        p.arguments = ["-b", bundle] + (url.map { [$0.path] } ?? [])
+        if first, bundle == "com.google.Chrome" {
+            p.arguments! += ["--args", "--no-first-run", "--no-default-browser-check", "--use-mock-keychain",
+                             "--user-data-dir=/tmp/jarvis-chrome-\(UUID().uuidString)"]
+        }
+        try p.run()
     }
 
-    @Test(arguments: ["com.google.Chrome", "org.mozilla.firefox", "com.apple.Safari"])
+    /// One browser, or all of them.
+    static var bundles: [String] {
+        ProcessInfo.processInfo.environment["JARVIS_LIVE_BUNDLE"].map { [$0] } ?? ["com.google.Chrome", "org.mozilla.firefox", "com.apple.Safari"]
+    }
+
+    @Test(arguments: bundles)
     func everydayBrowsing(_ bundle: String) async throws {
         try #require(AXIsProcessTrusted(), "the test machine must allow Accessibility")
         log("LIVE \(bundle) start")
-        let appURL = try #require(NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle), "\(bundle) is not installed")
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("jarvis-live-\(UUID().uuidString)")
+        let dir = URL(fileURLWithPath: "/tmp/jarvis-live-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let walmart = try Self.page(dir, "Walmart"), reddit = try Self.page(dir, "Reddit"), target = try Self.page(dir, "Target")
-        var app = try await Self.open([walmart], in: appURL)
-        try await Task.sleep(for: .seconds(6))
-        for u in [reddit, target] {
-            app = try await Self.open([u], in: appURL)
-            try await Task.sleep(for: .seconds(2))
+        try Self.open(try Self.page(dir, "Walmart"), bundle, first: true)
+        var found: NSRunningApplication?
+        for _ in 0..<60 {
+            found = NSRunningApplication.runningApplications(withBundleIdentifier: bundle).first
+            if let found, !AXNode.application(pid: found.processIdentifier).windows.isEmpty { break }
+            try await Task.sleep(for: .seconds(1))
+        }
+        let app = try #require(found, "\(bundle) did not start")
+        try await Task.sleep(for: .seconds(5))
+        for name in ["Reddit", "Target"] {
+            try Self.open(try Self.page(dir, name), bundle)
+            try await Task.sleep(for: .seconds(4))
         }
         let ax = AXNode.application(pid: app.processIdentifier)
         log("LIVE \(bundle) pages open, pid \(app.processIdentifier)")
