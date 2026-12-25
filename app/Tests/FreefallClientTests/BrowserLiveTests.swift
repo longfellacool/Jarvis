@@ -21,6 +21,9 @@ struct BrowserLiveTests {
         return url
     }
 
+    /// Straight to the log, so a stuck run still shows how far it got.
+    func log(_ line: String) { FileHandle.standardError.write(Data((line + "\n").utf8)) }
+
     static func open(_ urls: [URL], in app: URL) async throws -> NSRunningApplication {
         let cfg = NSWorkspace.OpenConfiguration()
         cfg.activates = true
@@ -30,6 +33,7 @@ struct BrowserLiveTests {
     @Test(arguments: ["com.google.Chrome", "org.mozilla.firefox", "com.apple.Safari"])
     func everydayBrowsing(_ bundle: String) async throws {
         try #require(AXIsProcessTrusted(), "the test machine must allow Accessibility")
+        log("LIVE \(bundle) start")
         let appURL = try #require(NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle), "\(bundle) is not installed")
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("jarvis-live-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -41,9 +45,10 @@ struct BrowserLiveTests {
             try await Task.sleep(for: .seconds(2))
         }
         let ax = AXNode.application(pid: app.processIdentifier)
+        log("LIVE \(bundle) pages open, pid \(app.processIdentifier)")
         await MainActor.run { KeyboardLayout.shared.warmUp() }
+        log("LIVE \(bundle) keyboard ready")
         let control = BrowserControl()
-        var report: [String] = []
 
         /// Says it as the user would, then checks the page's own title.
         func say(_ words: String, _ check: @escaping (String) -> Bool) {
@@ -51,11 +56,10 @@ struct BrowserLiveTests {
             let out = action.map { control.perform($0, in: app) }
             let ok = BrowserControl.wait(4) { check(BrowserControl.title(ax)) }
             let line = "LIVE \(app.localizedName ?? bundle) | \(words) | \(ok ? "PASS" : "FAIL") | \(out.map { "\($0)" } ?? "not understood") | title: \(BrowserControl.title(ax))"
-            report.append(line)
-            print(line)
+            log(line)
             #expect(ok, "\(line)")
         }
-        print("LIVE \(app.localizedName ?? bundle) windows: \(ax.windows.map(\.title)) tabs: \(BrowserControl.tabs(ax).map(BrowserControl.tabTitle))")
+        log("LIVE \(app.localizedName ?? bundle) windows: \(ax.windows.map(\.title)) tabs: \(BrowserControl.tabs(ax).map(BrowserControl.tabTitle))")
         say("switch to the Walmart tab") { $0.contains("Walmart") }
         say("scroll down") { $0.contains("Walmart middle") }
         say("scroll to the bottom") { $0.contains("atbottom") }
@@ -70,7 +74,7 @@ struct BrowserLiveTests {
         say("close the Walmart tab") { !$0.contains("Walmart") && !$0.isEmpty }
         // It is really gone, and the others are not.
         let gone = control.perform(.switchTo("walmart"), in: app)
-        print("LIVE \(app.localizedName ?? bundle) | Walmart is gone | \(gone == .notFound("walmart") ? "PASS" : "FAIL") | \(gone)")
+        log("LIVE \(app.localizedName ?? bundle) | Walmart is gone | \(gone == .notFound("walmart") ? "PASS" : "FAIL") | \(gone)")
         #expect(gone == .notFound("walmart"))
         say("switch to the Target tab") { $0.contains("Target") }
         say("switch to the Reddit tab") { $0.contains("Reddit") }

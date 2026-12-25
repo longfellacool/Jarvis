@@ -193,8 +193,11 @@ public final class BrowserControl {
 
     /// Opening an app that is running brings it forward even from the background.
     private func bringForward(_ app: NSRunningApplication) -> Bool {
-        func front() -> Bool { NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier }
+        let ax = AXNode.application(pid: app.processIdentifier)
+        AXUIElementSetMessagingTimeout(ax.element, 1)
+        func front() -> Bool { ax.attr(kAXFrontmostAttribute) as? Bool ?? false }
         if front() { return true }
+        if ax.set(kAXFrontmostAttribute, kCFBooleanTrue), Self.wait(1, front) { return Self.settle(0.2) }
         guard let url = app.bundleURL else { return false }
         DispatchQueue.main.async {
             let cfg = NSWorkspace.OpenConfiguration()

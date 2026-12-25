@@ -23,4 +23,5 @@ jobs:
       - name: Live test in real browsers
         env:
           JARVIS_LIVE_BROWSER: "1"
+        timeout-minutes: 7
         run: app/scripts/test.sh --filter BrowserLiveTests
