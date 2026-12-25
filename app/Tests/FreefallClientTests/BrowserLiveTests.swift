@@ -22,7 +22,14 @@ struct BrowserLiveTests {
     }
 
     /// Straight to the log, so a stuck run still shows how far it got.
-    func log(_ line: String) { FileHandle.standardError.write(Data((line + "\n").utf8)) }
+    func log(_ line: String) {
+        let path = "/tmp/jarvis-live.log"
+        if !FileManager.default.fileExists(atPath: path) { FileManager.default.createFile(atPath: path, contents: nil) }
+        guard let f = FileHandle(forWritingAtPath: path) else { return }
+        f.seekToEndOfFile()
+        f.write(Data((line + "\n").utf8))
+        try? f.close()
+    }
 
     static func open(_ urls: [URL], in app: URL) async throws -> NSRunningApplication {
         let cfg = NSWorkspace.OpenConfiguration()

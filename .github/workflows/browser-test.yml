@@ -23,5 +23,30 @@ jobs:
       - name: Live test in real browsers
         env:
           JARVIS_LIVE_BROWSER: "1"
-        timeout-minutes: 7
-        run: app/scripts/test.sh --filter BrowserLiveTests
+        timeout-minutes: 12
+        run: |
+          app/scripts/test.sh --filter BrowserLiveTests > /tmp/test-out.log 2>&1 &
+          T=$!
+          for i in $(seq 1 60); do
+            sleep 8
+            kill -0 $T 2>/dev/null || break
+            if [ $((i % 6)) = 0 ]; then screencapture -x -t jpg /tmp/shot-$i.jpg || true; fi
+          done
+          cat /tmp/jarvis-live.log || true
+          if kill -0 $T 2>/dev/null; then
+            echo "STUCK"
+            P="$(pgrep -f swiftpm-testing | tail -1)"
+            sample "$P" 2 -file /tmp/sample.txt >/dev/null 2>&1 || true
+            grep -E "Jarvis|Freefall|Browser|AXU|NSWork|mach_msg|Thread_" /tmp/sample.txt | head -60 || true
+            exit 1
+          fi
+          tail -60 /tmp/test-out.log
+          wait $T
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live
+          path: |
+            /tmp/shot-*.jpg
+            /tmp/jarvis-live.log
+            /tmp/sample.txt
