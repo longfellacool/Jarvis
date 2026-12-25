@@ -32,7 +32,7 @@ import Testing
     @Test func requestAfterAPauseWithARestartedTranscript() {
         var s = WakeSession()
         #expect(s.heard("Hey Jarvis", now: 0) == .woke)
-        #expect(s.tick(now: 3) == nil)
+        #expect(s.tick(now: 3) == .ready)
         #expect(s.heard("find my tax files", now: 3.2) == nil)
         #expect(s.heard("and", now: 4.0) == nil)
         #expect(s.heard("and open them", now: 4.4) == nil)
@@ -49,8 +49,8 @@ import Testing
     @Test func silenceGivesUpAndStopStops() {
         var s = WakeSession()
         #expect(s.heard("Hey Jarvis", now: 0) == .woke)
-        #expect(s.tick(now: 7.9) == nil)
-        #expect(s.tick(now: 8) == .gaveUp)
+        #expect(s.tick(now: 1) == .ready)
+        #expect(s.tick(now: 9) == .gaveUp)
         #expect(s.heard("Hey Jarvis, stop!", now: 10) == .woke)
         #expect(s.tick(now: 12) == .stop)
         #expect(WakePhrase.isCancel("Olvídalo."))
