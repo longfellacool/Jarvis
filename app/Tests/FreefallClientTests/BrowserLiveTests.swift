@@ -75,6 +75,7 @@ struct BrowserLiveTests {
 
         /// Says it as the user would, then checks the page's own title.
         func say(_ words: String, _ check: @escaping (String) -> Bool) {
+            Thread.sleep(forTimeInterval: 1)  // nobody talks faster; smooth scrolling is over
             let action = BrowserCommand.parse(words)
             let out = action.map { control.perform($0, in: app) }
             let ok = BrowserControl.wait(4) { check(BrowserControl.title(ax)) }
@@ -83,6 +84,21 @@ struct BrowserLiveTests {
             #expect(ok, "\(line)")
         }
         log("LIVE \(app.localizedName ?? bundle) windows: \(ax.windows.map(\.title)) tabs: \(BrowserControl.tabs(ax).map(BrowserControl.tabTitle))")
+        if let w = BrowserControl.window(ax) {
+            var stack = [(w, 0)], lines = 0
+            while let (n, d) = stack.popLast(), lines < 45 {
+                lines += 1
+                log("LIVE tree " + String(repeating: " ", count: d) + n.role + "/" + n.subrole + " " + n.title.prefix(40))
+                if d < 7, n.role != "AXWebArea" { stack += n.children.reversed().map { ($0, d + 1) } }
+            }
+            let f = ax.focused
+            log("LIVE focused \(f?.role ?? "none") \(f?.title ?? "")")
+        }
+        let shot = Process()
+        shot.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+        shot.arguments = ["-x", "-t", "jpg", "/tmp/mid.jpg"]
+        try shot.run()
+        shot.waitUntilExit()
         say("switch to the Walmart tab") { $0.contains("Walmart") }
         say("scroll down") { $0.contains("Walmart middle") }
         say("scroll to the bottom") { $0.contains("atbottom") }

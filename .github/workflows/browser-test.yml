@@ -27,6 +27,11 @@ jobs:
         run: |
           # This throwaway machine's own browsers (from Homebrew): skip the first-open question.
           sudo xattr -dr com.apple.quarantine /Applications/Firefox.app "/Applications/Google Chrome.app" || true
+          # Firefox's own managed settings: no welcome screens on this machine.
+          defaults write org.mozilla.firefox EnterprisePoliciesEnabled -bool true
+          defaults write org.mozilla.firefox SkipTermsOfUse -bool true
+          defaults write org.mozilla.firefox DontCheckDefaultBrowser -bool true
+          defaults write org.mozilla.firefox OverrideFirstRunPage -string ""
           bad=0
           for b in org.mozilla.firefox com.google.Chrome com.apple.Safari; do
             rm -f /tmp/jarvis-live.log
@@ -38,7 +43,7 @@ jobs:
             if [ $stuck = 1 ] || ! wait $T; then
               bad=1; echo "BAD $b stuck=$stuck"
               grep -vE "LIVE|^$" /tmp/test-out.log | tail -5 || true
-              screencapture -x -t jpg /tmp/s.jpg && sips -Z 640 -s formatOptions 35 /tmp/s.jpg >/dev/null && echo "SHOT$(base64 -i /tmp/s.jpg | tr -d '\n')"
+              cp /tmp/mid.jpg /tmp/s.jpg && sips -Z 640 -s formatOptions 35 /tmp/s.jpg >/dev/null && echo "SHOT$(base64 -i /tmp/s.jpg | tr -d '\n')"
             fi
             pkill -f swiftpm-testing || true; pkill -f "swift-test|swift-package" || true
             pkill -x "Google Chrome" || true; pkill -x firefox || true; pkill -x Safari || true

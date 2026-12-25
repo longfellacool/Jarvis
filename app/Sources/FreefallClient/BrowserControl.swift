@@ -86,16 +86,25 @@ public final class BrowserControl {
             return key(forward ? "right" : "left", [.maskCommand, .maskAlternate])
         }
 
+        /// Cmd+W, and when nothing changes, the browser's own Close Tab menu item.
+        func close() -> Bool {
+            func now() -> (String, Int, Int) { (Self.title(ax), Self.tabs(ax).count, ax.windows.count) }
+            let before = now()
+            if key("w", .maskCommand), Self.wait(1.5, { now() != before }) { return true }
+            // Two tabs with the same title look alike only when the strip does not answer.
+            guard Self.pressMenu(ax, char: "W") else { return false }
+            return Self.wait(1.5) { now() != before }
+        }
+        /// Page Down does nothing while the cursor is in the address bar.
+        func inPage() { Self.focusPage(ax) }
+
         switch action {
         case .closeTab:
             guard Self.window(ax) != nil else { return .failed("There is no browser window open.") }
-            return ok(key("w", .maskCommand), "Closed the tab.")
+            return close() ? .done("Closed the tab.") : .failed("The tab did not close. It may be asking you something.")
         case .closeNamed(let name):
             guard find(name, ax: ax, app: app, step: step) else { return .notFound(name) }
-            let before = (Self.title(ax), Self.tabs(ax).count, ax.windows.count)
-            guard key("w", .maskCommand) else { return .failed("I could not press close.") }
-            let closed = Self.wait(2) { (Self.title(ax), Self.tabs(ax).count, ax.windows.count) != before }
-            return closed ? .done("Closed the \(name) tab.") : .failed("I found the \(name) tab, but it did not close. It may be asking you something.")
+            return close() ? .done("Closed the \(name) tab.") : .failed("I found the \(name) tab, but it did not close. It may be asking you something.")
         case .switchTo(let name):
             return find(name, ax: ax, app: app, step: step) ? .done("Here is \(name).") : .notFound(name)
         case .reopenTab: return ok(key("t", [.maskCommand, .maskShift]), "Reopened it.")
@@ -106,10 +115,18 @@ public final class BrowserControl {
         case .forward: return ok(history("]", "right", pid), "Going forward.")
         case .reload: return ok(key("r", .maskCommand), "Reloading.")
         case .newWindow: return ok(key("n", .maskCommand), "New window.")
-        case .scrollDown(let pages): return ok((0..<pages).allSatisfy { _ in key("pagedown") && Self.settle(0.15) }, "Scrolling down.")
-        case .scrollUp(let pages): return ok((0..<pages).allSatisfy { _ in key("pageup") && Self.settle(0.15) }, "Scrolling up.")
-        case .bottom: return ok(firefox || safari ? key("down", .maskCommand) : key("end"), "Bottom of the page.")
-        case .top: return ok(firefox || safari ? key("up", .maskCommand) : key("home"), "Top of the page.")
+        case .scrollDown(let pages):
+            inPage()
+            return ok((0..<pages).allSatisfy { _ in key("pagedown") && Self.settle(0.15) }, "Scrolling down.")
+        case .scrollUp(let pages):
+            inPage()
+            return ok((0..<pages).allSatisfy { _ in key("pageup") && Self.settle(0.15) }, "Scrolling up.")
+        case .bottom:
+            inPage()
+            return ok(firefox || safari ? key("down", .maskCommand) : key("end"), "Bottom of the page.")
+        case .top:
+            inPage()
+            return ok(firefox || safari ? key("up", .maskCommand) : key("home"), "Top of the page.")
         case .zoomIn:
             let plus = KeyboardLayout.shared.stroke(for: "+").map { $0.flags == 0 } ?? false
             return ok(key(plus ? "+" : "=", .maskCommand), "Bigger.")
@@ -154,6 +171,50 @@ public final class BrowserControl {
             _ = Self.settle(0.25)
             if here() { return true }
             if Self.title(ax) == start { return false }
+        }
+        return false
+    }
+
+    /// Puts the keyboard in the page, unless it is there already.
+    static func focusPage(_ ax: AXNode) {
+        var n = ax.focused
+        for _ in 0..<40 {
+            guard let e = n else { break }
+            if e.role == "AXWebArea" { return }
+            if e.role == "AXWindow" { break }
+            n = e.parent
+        }
+        guard let w = window(ax), let page = webArea(in: w) else { return }
+        page.set(kAXFocusedAttribute, kCFBooleanTrue)
+        Thread.sleep(forTimeInterval: 0.1)
+    }
+
+    /// The biggest page showing in the window.
+    static func webArea(in w: AXNode) -> AXNode? {
+        var stack: [(AXNode, Int)] = [(w, 0)], best: (AXNode, CGFloat)?, seen = 0
+        let end = ProcessInfo.processInfo.systemUptime + 0.8
+        while let (n, depth) = stack.popLast(), seen < 700, ProcessInfo.processInfo.systemUptime < end {
+            seen += 1
+            if n.role == "AXWebArea" {
+                let area = n.frame.map { $0.width * $0.height } ?? 0
+                if best == nil || area > best!.1 { best = (n, area) }
+                continue
+            }
+            if depth < 14 { stack += n.children.map { ($0, depth + 1) } }
+        }
+        return best?.0
+    }
+
+    /// The menu item with this Cmd shortcut and no other modifier.
+    static func pressMenu(_ ax: AXNode, char: String) -> Bool {
+        guard let bar = ax.node(kAXMenuBarAttribute) else { return false }
+        for menu in bar.children {
+            for list in menu.children {
+                for item in list.children where item.string(kAXMenuItemCmdCharAttribute)?.uppercased() == char
+                    && (item.attr(kAXMenuItemCmdModifiersAttribute) as? Int ?? 0) == 0 && item.enabled {
+                    return item.perform(kAXPressAction)
+                }
+            }
         }
         return false
     }
