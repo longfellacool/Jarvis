@@ -11,6 +11,7 @@ Coded by Chris Esquivel. Built on [Freefall](https://github.com/walidboulanouar/
 
 ## Use
 - "Hey" + what you want, in one breath or after the sound. "Hey Jarvis" works too, and Settings > Voice can require it.
+- No AI credits needed: open apps and websites, search popular sites, check the weather, and in a browser "close the Walmart tab", "switch to the Reddit tab", "next tab", "reopen the last tab", "scroll down", "go back", "refresh" and "zoom in".
 - "Hey, stop", or Esc twice, stops everything.
 - Click the menu-bar icon to type. Right-click it to turn listening off.
 - Language: Settings > Voice. It listens in one language at a time.
